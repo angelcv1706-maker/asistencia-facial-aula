@@ -1,0 +1,81 @@
+# Configuración central del proyecto. Todos los scripts leen este archivo.
+semilla: 42
+
+rutas:
+  raw: data/raw                       # recortes de rostro por ID/sesión (NO se sube a git)
+  metadata: data/raw/metadata.csv     # una fila por imagen
+  particion: data/splits/particion.csv
+  roster: data/privado/roster.csv     # ID -> nombre (privado, NO se sube a git)
+  modelos: models
+  figuras: figuras
+  salidas: salidas
+
+clase_desconocido: DESCONOCIDO
+
+captura:
+  tamano_recorte: 160          # px del recorte guardado (margen para aumento de datos)
+  frames_por_sesion: 20
+  intervalo_s: 0.30            # separación entre capturas dentro de una sesión
+  umbral_nitidez: 40.0         # varianza del Laplaciano mínima (descarta fotos movidas)
+
+deteccion:
+  metodo: mtcnn                # mtcnn (facenet-pytorch, varios rostros por frame) | haar (solo frontal)
+  prob_min: 0.90               # confianza mínima de MTCNN
+  margen: 0.15                 # margen alrededor de la caja del rostro
+  min_tamano: 40               # px; rostros más pequeños se ignoran
+
+imagen:
+  tamano: 112                  # entrada de la red
+  mediana_ksize: 3
+  clahe_clip: 2.0
+  clahe_tile: 8
+
+particion:
+  val: 0.15                    # solo DESCONOCIDO (por identidad): calibra el umbral τ
+  test: 0.15                   # DESCONOCIDO por identidad; estudiantes: 1 foto sellada por persona
+  val_estudiantes: false       # la validación de estudiantes es leave-one-out sobre sus fotos no-prueba
+  estratos: [pose, iluminacion, lentes]   # se intenta que val/test cubran poses y condiciones distintas
+
+entrenamiento:
+  arquitectura: resnet18       # resnet18 | mobilenet_v2
+  preentrenado: true
+  epocas: 30
+  batch: 32
+  lr: 0.001
+  weight_decay: 0.0001
+  paciencia: 6
+  num_workers: 2
+
+baseline:
+  hog: {orientaciones: 9, celda: 8, bloque: 2}
+  lbp: {P: 8, R: 1, rejilla: 4}
+  grilla: {C: [1, 10, 100], gamma: ["scale", 0.001, 0.0001]}
+
+galeria:
+  far_objetivo: 0.01           # τ se calibra para aceptar ≤1 % de desconocidos de validación
+  agregacion: centroide        # centroide | max (vecino más cercano); se compara en validación
+  tolerancia_seleccion: 0.036  # ≈ 1 consulta de 28: diferencias menores no se consideran reales
+  bootstrap: 1000
+  # Orden de simplicidad para desempatar (de más simple a más compleja)
+  representaciones: [pixeles, fft_baja, wavelet_rejilla, lbp, hog, hog_lbp,
+                     resnet18:imagen, resnet18:fft, resnet18:lbp,
+                     facenet:imagen, facenet:imagen_clahe, facenet:fft, facenet:lbp]
+  baseline: hog_lbp
+
+asistencia:
+  min_detecciones: 5           # votación temporal: N detecciones confiables para marcar presente
+  intervalo_frame_ms: 700      # cada cuánto la UI envía un frame
+
+mlflow:
+  tracking_uri: sqlite:///mlflow.db
+  experimento: asistencia-facial-galeria
+  modelo_registrado: asistencia-facial
+  criterio_promocion:
+    test_dir_min: 0.80         # DIR @ τ en prueba
+    test_far_max: 0.03         # FAR real en prueba (objetivo 1 %, con margen por muestra pequeña)
+    latencia_p95_ms_max: 500   # frame completo del aula, en el contenedor
+
+kafka:
+  bootstrap: localhost:9092
+  topico_frames: frames-aula
+  topico_detecciones: detecciones-aula

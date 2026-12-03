@@ -1,0 +1,17 @@
+# Dependencias mínimas del contenedor de inferencia (solo PyTorch; sin TensorFlow, sin Spark).
+# torch y torchvision se instalan aparte en el Dockerfile desde el índice CPU de PyTorch.
+numpy==2.5.3
+scikit-learn==1.9.1
+joblib==1.6.0
+scipy==1.18.1
+tqdm==4.70.1
+requests==2.34.2
+scikit-image==0.26.0
+PyWavelets==1.10.0
+opencv-python-headless==4.14.0.94
+PyYAML==6.0.3
+mlflow-skinny==3.18.0
+fastapi==0.165.0
+uvicorn==0.54.0
+pydantic==2.13.5
+kafka-python-ng==2.2.3

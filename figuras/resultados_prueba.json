@@ -1,0 +1,52 @@
+{
+  "baseline": {
+    "representacion": "hog_lbp",
+    "agregacion": "centroide",
+    "tau": 0.2873898446559906,
+    "dir": 0.1111111111111111,
+    "frr_rechazo": 0.3333333333333333,
+    "frr_confusion": 0.5555555555555556,
+    "rank1": 0.3333333333333333,
+    "far": 0.0196078431372549,
+    "n_registradas": 9,
+    "n_desconocidas": 153,
+    "personas_registradas": 7,
+    "personas_desconocidas": 90,
+    "dir_ic95": [
+      0.0,
+      0.3
+    ],
+    "far_ic95": [
+      0.0,
+      0.046357615894039736
+    ]
+  },
+  "sistema": {
+    "representacion": "facenet:imagen",
+    "agregacion": "centroide",
+    "tau": 0.488108366727829,
+    "dir": 1.0,
+    "frr_rechazo": 0.0,
+    "frr_confusion": 0.0,
+    "rank1": 1.0,
+    "far": 0.013071895424836602,
+    "n_registradas": 9,
+    "n_desconocidas": 153,
+    "personas_registradas": 7,
+    "personas_desconocidas": 90,
+    "dir_ic95": [
+      1.0,
+      1.0
+    ],
+    "far_ic95": [
+      0.0,
+      0.03425247992442134
+    ],
+    "dif_dir_ic95": [
+      0.7,
+      1.0
+    ],
+    "run_id": "9a334227992146de8610ede89cb09bc6"
+  },
+  "dif_dir_sistema_menos_baseline": 0.8888888888888888
+}

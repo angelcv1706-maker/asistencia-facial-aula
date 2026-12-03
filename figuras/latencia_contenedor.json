@@ -1,0 +1,10 @@
+{
+  "n": 200,
+  "modo": "frame",
+  "http_mediana_ms": 99.38409999995201,
+  "http_p95_ms": 141.56092000039277,
+  "inferencia_mediana_ms": 87.96000000000001,
+  "inferencia_p95_ms": 96.70649999999999,
+  "rostros_en_imagen": 1,
+  "version_modelo": "asistencia-facial/v1"
+}

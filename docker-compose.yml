@@ -1,0 +1,72 @@
+# Sistema completo en modo streaming:
+#   docker compose up -d --build
+#   python -m pipeline.productor_camara --sesion-clase ISIA111-2026-12-03   (en el host: usa la webcam)
+#   abrir http://localhost:8000   ·   MLflow en http://localhost:5000   ·   Spark UI en http://localhost:4040
+#
+# La webcam se lee en el HOST (Docker Desktop en Windows/macOS no expone cámaras a contenedores).
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: kafka
+    ports: ["9092:9092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNO://:29092,EXTERNO://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNO://kafka:29092,EXTERNO://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNO:PLAINTEXT,EXTERNO:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNO
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_NUM_PARTITIONS: 4
+      KAFKA_LOG_RETENTION_HOURS: 24          # los frames no se conservan más de un día
+      KAFKA_MESSAGE_MAX_BYTES: 2000000
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      retries: 10
+
+  mlflow:
+    image: python:3.12.12-slim-bookworm
+    container_name: mlflow
+    command: >
+      sh -c "pip install -q mlflow==3.18.0 &&
+             mlflow server --host 0.0.0.0 --port 5000
+             --backend-store-uri sqlite:////mlflow/mlflow.db --default-artifact-root /mlflow/artifacts
+             --serve-artifacts"
+    ports: ["5000:5000"]
+    volumes: ["./mlflow_data:/mlflow"]
+
+  spark-streaming:
+    build: {context: ., dockerfile: pipeline/Dockerfile}
+    container_name: spark-streaming
+    depends_on: {kafka: {condition: service_healthy}}
+    environment:
+      KAFKA_BOOTSTRAP: kafka:29092
+      MODELO_URI: /app/models/produccion
+    ports: ["4040:4040"]
+    volumes:
+      - ./models/produccion:/app/models/produccion:ro
+      - ./salidas:/app/salidas
+      - ivy_cache:/root/.ivy2
+    command: ["python", "-m", "pipeline.streaming_job", "--master", "local[4]", "--particiones", "4"]
+
+  api:
+    build: {context: ., dockerfile: servicio/Dockerfile}
+    image: asistencia-facial:1.0
+    container_name: api-asistencia
+    depends_on: {kafka: {condition: service_healthy}}
+    ports: ["8000:8000"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:29092
+      MODELO_URI: /app/models/produccion
+      # Alternativa con Model Registry: MODELO_URI=models:/asistencia-facial@produccion
+      # y MLFLOW_TRACKING_URI=http://mlflow:5000
+    volumes:
+      - ./models/produccion:/app/models/produccion:ro
+      - ./data/privado:/app/data/privado:ro      # roster ID→nombre, nunca dentro de la imagen
+      - ./salidas:/app/salidas
+
+volumes:
+  ivy_cache:

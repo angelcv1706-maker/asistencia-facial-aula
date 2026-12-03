@@ -1,0 +1,4 @@
+# Se instala SIN dependencias: facenet-pytorch 2.6.0 declara torch<2.3 y numpy<2, pero funciona con
+# las versiones de requirements.txt (probado: InceptionResnetV1 + MTCNN con torch 2.15 / numpy 2.5).
+#   pip install -r requirements.txt && pip install --no-deps -r requirements-nodeps.txt
+facenet-pytorch==2.6.0

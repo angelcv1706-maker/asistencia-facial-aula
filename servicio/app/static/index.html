@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asistencia facial · Aula</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --tx:#1d2330; --mut:#6b7280; --ok:#15803d; --okbg:#dcfce7;
+          --warn:#a16207; --warnbg:#fef9c3; --no:#b91c1c; --nobg:#fee2e2; --acc:#2563eb; --bd:#e5e7eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--tx); }
+  header { padding:14px 24px; background:var(--card); border-bottom:1px solid var(--bd); display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0 12px 0 0; }
+  header .meta { color:var(--mut); font-size:13px; }
+  main { display:grid; grid-template-columns: minmax(0,1.3fr) minmax(320px,1fr); gap:20px; padding:20px 24px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:16px; }
+  .camara { position:relative; width:100%; aspect-ratio:4/3; background:#111; border-radius:8px; overflow:hidden; }
+  video, canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  .controles { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+  input { padding:8px 10px; border:1px solid var(--bd); border-radius:6px; font-size:14px; min-width:220px; }
+  button { padding:8px 14px; border-radius:6px; border:1px solid var(--bd); background:#fff; cursor:pointer; font-size:14px; }
+  button.pri { background:var(--acc); color:#fff; border-color:var(--acc); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:12px; }
+  .kpi { background:var(--bg); border-radius:8px; padding:10px; }
+  .kpi b { display:block; font-size:24px; }
+  .kpi span { color:var(--mut); font-size:12px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--bd); }
+  th { color:var(--mut); font-weight:500; font-size:12px; }
+  .chip { padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .PRESENTE { color:var(--ok); background:var(--okbg); }
+  .VERIFICANDO { color:var(--warn); background:var(--warnbg); }
+  .AUSENTE { color:var(--no); background:var(--nobg); }
+  .estado { font-size:13px; color:var(--mut); margin-top:8px; min-height:18px; }
+  .nota { font-size:12px; color:var(--mut); margin-top:10px; line-height:1.4; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Control de asistencia · reconocimiento facial</h1>
+  <span class="meta" id="modelo">Cargando modelo…</span>
+</header>
+<main>
+  <section class="card">
+    <div class="camara"><video id="video" autoplay playsinline muted></video><canvas id="overlay"></canvas></div>
+    <div class="controles">
+      <input id="sesion" placeholder="Sesión, p. ej. ISIA111-2026-12-03">
+      <button class="pri" id="btnIniciar">Iniciar asistencia</button>
+      <button id="btnCerrar" disabled>Cerrar y exportar</button>
+    </div>
+    <div class="estado" id="estado"></div>
+    <p class="nota">Un estudiante pasa a <b>PRESENTE</b> tras varias detecciones confiables (votación temporal).
+      Los rostros no reconocidos con suficiente confianza se cuentan como desconocidos y no se registran.
+      Las imágenes no se almacenan: solo se guarda la lista final.</p>
+  </section>
+  <section class="card">
+    <div class="kpis">
+      <div class="kpi"><b id="kPres">–</b><span>presentes</span></div>
+      <div class="kpi"><b id="kAus">–</b><span>ausentes</span></div>
+      <div class="kpi"><b id="kDesc">–</b><span>rostros desconocidos</span></div>
+    </div>
+    <table><thead><tr><th>Estudiante</th><th>Estado</th><th>Llegada</th><th>Det.</th></tr></thead>
+      <tbody id="tabla"><tr><td colspan="4" style="color:var(--mut)">Inicie una sesión para ver la lista.</td></tr></tbody></table>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const video = $("video"), overlay = $("overlay"), ctx = overlay.getContext("2d");
+const captura = document.createElement("canvas");
+let timer = null, enviando = false, INTERVALO = 700;
+
+async function api(ruta, cuerpo) {
+  const r = await fetch(ruta, cuerpo ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(cuerpo)} : {});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+async function salud() {
+  try {
+    const h = await api("/health");
+    $("modelo").textContent = h.modelo_cargado
+      ? `Modelo ${h.version_modelo} · entrada ${h.representacion} · umbral ${h.umbral} · Kafka: ${h.kafka}`
+      : `Modelo no cargado: ${h.error}`;
+  } catch (e) { $("modelo").textContent = "Servicio no disponible"; }
+}
+
+function pintarTabla(s) {
+  $("kPres").textContent = s.presentes;
+  $("kAus").textContent = s.estudiantes.filter(e => e.estado === "AUSENTE").length;
+  $("kDesc").textContent = s.rostros_desconocidos;
+  $("tabla").innerHTML = s.estudiantes.map(e =>
+    `<tr><td>${e.nombre}<br><small style="color:var(--mut)">${e.id}</small></td>
+     <td><span class="chip ${e.estado}">${e.estado}</span></td>
+     <td>${e.hora_llegada || "—"}</td><td>${e.detecciones}/${s.min_detecciones}</td></tr>`).join("");
+}
+
+function dibujar(rostros) {
+  overlay.width = video.videoWidth; overlay.height = video.videoHeight;
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  ctx.lineWidth = 3; ctx.font = "16px system-ui";
+  for (const r of rostros) {
+    const [x, y, w, h] = r.caja, ok = r.aceptado;
+    ctx.strokeStyle = ok ? "#22c55e" : "#ef4444";
+    ctx.strokeRect(x, y, w, h);
+    const t = `${ok ? r.clase : "DESCONOCIDO"} ${(r.confianza * 100).toFixed(0)}%`;
+    ctx.fillStyle = ok ? "#22c55e" : "#ef4444";
+    ctx.fillRect(x, y - 22, ctx.measureText(t).width + 10, 22);
+    ctx.fillStyle = "#fff"; ctx.fillText(t, x + 5, y - 6);
+  }
+}
+
+async function enviarFrame() {
+  if (enviando || !video.videoWidth) return;
+  enviando = true;
+  try {
+    captura.width = video.videoWidth; captura.height = video.videoHeight;
+    captura.getContext("2d").drawImage(video, 0, 0);
+    const b64 = captura.toDataURL("image/jpeg", 0.85);
+    const r = await api("/asistencia/frame", {imagen_b64: b64});
+    dibujar(r.rostros);
+    pintarTabla(await api("/asistencia/estado"));
+    $("estado").textContent = `${r.n_rostros} rostro(s) · inferencia ${r.latencia_ms} ms`;
+  } catch (e) { $("estado").textContent = "Error: " + e.message; }
+  enviando = false;
+}
+
+$("btnIniciar").onclick = async () => {
+  const sesion = $("sesion").value.trim() || ("CLASE-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-"));
+  try {
+    if (!video.srcObject) video.srcObject = await navigator.mediaDevices.getUserMedia({video: {width: 1280, height: 720}});
+    pintarTabla(await api("/asistencia/iniciar", {sesion_clase: sesion}));
+    $("sesion").value = sesion;
+    timer = setInterval(enviarFrame, INTERVALO);
+    $("btnIniciar").disabled = true; $("btnCerrar").disabled = false;
+  } catch (e) { $("estado").textContent = "No se pudo iniciar: " + e.message; }
+};
+
+$("btnCerrar").onclick = async () => {
+  clearInterval(timer);
+  const s = await api("/asistencia/cerrar", {});
+  pintarTabla(s);
+  window.location = "/asistencia/exportar";
+  $("btnIniciar").disabled = false; $("btnCerrar").disabled = true;
+  $("estado").textContent = `Sesión cerrada: ${s.presentes}/${s.total} presentes. CSV: ${s.csv}`;
+};
+
+salud(); setInterval(salud, 15000);
+</script>
+</body>
+</html>

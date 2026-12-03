@@ -1,0 +1,28 @@
+# Datos personales: NUNCA al repositorio
+fotos/
+capturas/
+data/raw/
+data/privado/
+data/splits/
+data/bench/
+data/stream_in/
+data/cache/
+data/externo/
+videos/
+salidas/
+# Pesos y experimentos (se versionan en MLflow, no en git)
+models/*
+!models/.gitkeep
+mlruns/
+mlartifacts/
+mlflow.db
+mlflow_data/
+spark-warehouse/
+metastore_db/
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+# Figuras con rostros de estudiantes sin anonimizar
+figuras/*errores*.png
+figuras/muestras_por_clase.png
