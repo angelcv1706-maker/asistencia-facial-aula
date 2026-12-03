@@ -74,8 +74,11 @@ class SesionAsistencia:
         carpeta.mkdir(parents=True, exist_ok=True)
         ruta = carpeta / f"asistencia_{self.sesion_clase}.csv"
         est = self.estado()
-        with open(ruta, "w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=list(est["estudiantes"][0].keys()) if est["estudiantes"] else ["id"])
+        # Excel en español usa ";" como separador de listas, y "utf-8-sig" (con BOM) hace que
+        # muestre bien las tildes; así el CSV abre directamente en columnas.
+        with open(ruta, "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.DictWriter(f, fieldnames=list(est["estudiantes"][0].keys()) if est["estudiantes"] else ["id"],
+                               delimiter=";")
             w.writeheader()
             w.writerows(est["estudiantes"])
         return ruta
